@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>TURBO RAGE</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #090d16; overflow: hidden; display: flex; justify-content: center; align-items: center; }
+  canvas { display: block; box-shadow: 0 0 25px rgba(0,0,0,0.8); }
+</style>
+</head>
+<body>
+<canvas id="game" width="480" height="760"></canvas>
+<script>
+const W = 480, H = 760, ROAD_L = 78, ROAD_R = 402;
+const LANES = new Array(134, 240, 346);
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function resize() {
+  const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+  canvas.style.width = (W * s) + "px";
+  canvas.style.height = (H * s) + "px";
+}
+window.addEventListener("resize", resize);
+resize();
+
+let state = "menu", lang = "ru", soundOn = true, coins = 0, skinPage = 0, pressedBtn = null, selectedSkin = 0;
+const TEXTS = {
+  ru: {
+    title: "ТУРБО ЯРОСТЬ", rate: "50 ОЧКОВ = +10 МОНЕТ", skins: "СКИНЫ", play: "ИГРАТЬ", settings: "НАСТРОЙКИ",
+    controls: "Кнопки на экране или A/D, Стрелки, Пробел", shop_title: "ГАРАЖ БОЛИДОВ",
+    shop_cols: "БОЛИД          МОДЕЛЬ               СТАТУС / ЦЕНА", selected: "ВЫБРАНО", select: "ВЫБРАТЬ",
+    page: "СТР.", back: "НАЗАД В МЕНЮ", set_title: "НАСТРОЙКИ", lang_label: "ЯЗЫК ИГРЫ:",
+    sound_label: "ЗВУКОВЫЕ ЭФФЕКТЫ:", snd_on: "ЗВУК: ВКЛ", snd_off: "ЗВУК: ВЫКЛ", score: "СЧЁТ",
+    kmh: "КМ/Ч", nitro: "НИТРО", near_miss: "ОПАСНЫЙ ОБГОН +25", plus_coins: "+10 МОНЕТ!",
+    crash: "АВАРИЯ!", restart: "ИГРАТЬ СНОВА", to_menu: "В ГЛАВНОЕ МЕНЮ"
+  },
+  en: {
+    title: "TURBO RAGE", rate: "50 SCORE = +10 COINS", skins: "SKINS", play: "PLAY", settings: "SETTINGS",
+    controls: "Touch Buttons or A/D, Arrows, Space", shop_title: "CAR GARAGE",
+    shop_cols: "CAR            MODEL                STATUS / PRICE", selected: "SELECTED", select: "SELECT",
+    page: "PAGE", back: "BACK TO MENU", set_title: "SETTINGS", lang_label: "GAME LANGUAGE:",
+    sound_label: "SOUND EFFECTS:", snd_on: "SOUND: ON", snd_off: "SOUND: OFF", score: "SCORE",
+    kmh: "KM/H", nitro: "NITRO", near_miss: "NEAR MISS +25", plus_coins: "+10 COINS!",
+    crash: "CRASHED!", restart: "PLAY AGAIN", to_menu: "MAIN MENU"
+  }
+};
+const SKINS = [
+  {name_ru:"АПЕКС GT-R",name_en:"APEX GT-R",style:"sport",body:"#0284c7",accent:"#38bdf8",stripe:"#f8fafc",price:0,unlocked:true},
+  {name_ru:"ВАЙПЕР V10",name_en:"VIPER V10",style:"muscle",body:"#dc2626",accent:"#f87171",stripe:"#facc15",price:100,unlocked:false},
+  {name_ru:"ИМПРЕЗА WRC",name_en:"IMPREZA WRC",style:"rally",body:"#1d4ed8",accent:"#60a5fa",stripe:"#facc15",price:150,unlocked:false},
+  {name_ru:"МОНЦА F1",name_en:"MONZA F1",style:"formula",body:"#e11d48",accent:"#fb7185",stripe:"#ffffff",price:200,unlocked:false},
+  {name_ru:"ВАЛЬКИРИЯ X",name_en:"VALKYRIE X",style:"hyper",body:"#7e22ce",accent:"#c084fc",stripe:"#2dd4bf",price:250,unlocked:false},
+  {name_ru:"МУСТАНГ БОСС",name_en:"MUSTANG BOSS",style:"muscle",body:"#ca8a04",accent:"#facc15",stripe:"#18181b",price:300,unlocked:false},
+  {name_ru:"ЛАНСЕР ЭВО",name_en:"LANCER EVO",style:"rally",body:"#f8fafc",accent:"#cbd5e1",stripe:"#ef4444",price:350,unlocked:false},
+  {name_ru:"СИЛЬВЕРСТОУН",name_en:"SILVERSTONE",style:"formula",body:"#0d9488",accent:"#2dd4bf",stripe:"#090d16",price:400,unlocked:false},
+  {name_ru:"УРАКАН ПЕРФ",name_en:"HURACAN PERF",style:"hyper",body:"#16a34a",accent:"#4ade80",stripe:"#090d16",price:450,unlocked:false},
+  {name_ru:"ПОРШЕ КАРРЕРА",name_en:"PORSCHE CARRERA",style:"sport",body:"#ea580c",accent:"#fb923c",stripe:"#fef08a",price:500,unlocked:false},
+  {name_ru:"ЧАРДЖЕР R/T",name_en:"CHARGER R/T",style:"muscle",body:"#1e293b",accent:"#475569",stripe:"#f97316",price:550,unlocked:false},
+  {name_ru:"СУЗУКА ГРАН-ПРИ",name_en:"SUZUKA GP",style:"formula",body:"#f8fafc",accent:"#e2e8f0",stripe:"#dc2626",price:600,unlocked:false},
+  {name_ru:"КВАТТРО СПОРТ",name_en:"QUATTRO SPORT",style:"rally",body:"#b45309",accent:"#f59e0b",stripe:"#ffffff",price:650,unlocked:false},
+  {name_ru:"ПАГАНИ ЗОНДА",name_en:"PAGANI ZONDA",style:"hyper",body:"#0369a1",accent:"#38bdf8",stripe:"#facc15",price:700,unlocked:false},
+  {name_ru:"КОРВЕТТ СТИНГ",name_en:"CORVETTE STING",style:"sport",body:"#db2777",accent:"#f472b6",stripe:"#ffffff",price:750,unlocked:false},
+  {name_ru:"КАМАРО SS",name_en:"CAMARO SS",style:"muscle",body:"#65a30d",accent:"#a3e635",stripe:"#090d16",price:800,unlocked:false},
+  {name_ru:"СПА-ФРАНКОРШАМ",name_en:"SPA FRANCOR",style:"formula",body:"#2563eb",accent:"#60a5fa",stripe:"#facc15",price:850,unlocked:false},
+  {name_ru:"ДЕЛЬТА ИНТЕГРАЛ",name_en:"DELTA INTEGRALE",style:"rally",body:"#047857",accent:"#10b981",stripe:"#fef08a",price:900,unlocked:false},
+  {name_ru:"БУГАТТИ ШИРОН",name_en:"BUGATTI CHIRON",style:"hyper",body:"#1e1b4b",accent:"#4338ca",stripe:"#38bdf8",price:950,unlocked:false},
+  {name_ru:"МАЗЕРАТИ МС20",name_en:"MASERATI MC20",style:"sport",body:"#cbd5e1",accent:"#f1f5f9",stripe:"#0284c7",price:1000,unlocked:false},
+  {name_ru:"ЧЕЛЛЕНДЖЕР SRT",name_en:"CHALLENGER SRT",style:"muscle",body:"#581c87",accent:"#a855f7",stripe:"#fde047",price:1050,unlocked:false},
+  {name_ru:"ИНТЕРЛАГОС F1",name_en:"INTERLAGOS F1",style:"formula",body:"#15803d",accent:"#4ade80",stripe:"#facc15",price:1100,unlocked:false},
+  {name_ru:"СТРАТОС HF",name_en:"STRATOS HF",style:"rally",body:"#be185d",accent:"#f472b6",stripe:"#22d3ee",price:1150,unlocked:false},
+  {name_ru:"МАКЛАРЕН СЕННА",name_en:"MCLAREN SENNA",style:"hyper",body:"#c2410c",accent:"#fb923c",stripe:"#18181b",price:1200,unlocked:false},
+  {name_ru:"АСТОН ВАНТАЖ",name_en:"ASTON VANTAGE",style:"sport",body:"#065f46",accent:"#34d399",stripe:"#fde047",price:1250,unlocked:false},
+  {name_ru:"ШЕЛБИ КОБРА",name_en:"SHELBY COBRA",style:"muscle",body:"#1d4ed8",accent:"#3b82f6",stripe:"#ffffff",price:1300,unlocked:false},
+  {name_ru:"МОНАКО ГРАН-ПРИ",name_en:"MONACO GP",style:"formula",body:"#991b1b",accent:"#ef4444",stripe:"#facc15",price:1350,unlocked:false},
+  {name_ru:"СЕЛИКА GT-FOUR",name_en:"CELICA GT-FOUR",style:"rally",body:"#0f766e",accent:"#2dd4bf",stripe:"#fef08a",price:1400,unlocked:false},
+  {name_ru:"КЁНИГСЕГГ АГЕРА",name_en:"KOENIGSEGG AGERA",style:"hyper",body:"#334155",accent:"#94a3b8",stripe:"#f43f5e",price:1450,unlocked:false},
+  {name_ru:"ФЕРРАРИ 488",name_en:"FERRARI 488",style:"sport",body:"#b91c1c",accent:"#f87171",stripe:"#ffffff",price:1500,unlocked:false},
+  {name_ru:"ПОНТИАК ГТО",name_en:"PONTIAC GTO",style:"muscle",body:"#881337",accent:"#e11d48",stripe:"#fed7aa",price:1550,unlocked:false},
+  {name_ru:"ЗАНДВОРТ БОЛИД",name_en:"ZANDVOORT F1",style:"formula",body:"#ea580c",accent:"#fdba74",stripe:"#090d16",price:1600,unlocked:false},
+  {name_ru:"ФОКУС RS WRC",name_en:"FOCUS RS WRC",style:"rally",body:"#0284c7",accent:"#7dd3fc",stripe:"#a3e635",price:1650,unlocked:false},
+  {name_ru:"АВЕНТАДОР SVJ",name_en:"AVENTADOR SVJ",style:"hyper",body:"#a16207",accent:"#eab308",stripe:"#090d16",price:1700,unlocked:false},
+  {name_ru:"НИССАН НИСМО",name_en:"NISSAN NISMO",style:"sport",body:"#27272a",accent:"#52525b",stripe:"#ef4444",price:1750,unlocked:false},
+  {name_ru:"ПЛИМУТ БАРРАКУДА",name_en:"PLYMOUTH CUDA",style:"muscle",body:"#4c1d95",accent:"#8b5cf6",stripe:"#facc15",price:1800,unlocked:false},
+  {name_ru:"БАКУ СТРИТ F1",name_en:"BAKU STREET F1",style:"formula",body:"#164e63",accent:"#06b6d4",stripe:"#f8fafc",price:1850,unlocked:false},
+  {name_ru:"ПЕЖО 205 Т16",name_en:"PEUGEOT 205 T16",style:"rally",body:"#e2e8f0",accent:"#ffffff",stripe:"#2563eb",price:1900,unlocked:false},
+  {name_ru:"РИМАК НЕВЕРА",name_en:"RIMAC NEVERA",style:"hyper",body:"#075985",accent:"#38bdf8",stripe:"#e0f2fe",price:1950,unlocked:false},
+  {name_ru:"СУПРА GR ТРЭК",name_en:"SUPRA GR TRACK",style:"sport",body:"#d97706",accent:"#fbbf24",stripe:"#18181b",price:2000,unlocked:false},
+  {name_ru:"ШЕВЕЛЛЬ СС 454",name_en:"CHEVELLE SS 454",style:"muscle",body:"#7c2d12",accent:"#ea580c",stripe:"#fef08a",price:2050,unlocked:false},
+  {name_ru:"СИНГАПУР НАЙТ F1",name_en:"SINGAPORE F1",style:"formula",body:"#312e81",accent:"#6366f1",stripe:"#2dd4bf",price:2100,unlocked:false},
+  {name_ru:"ДАКАР БАГГИ ПРО",name_en:"DAKAR BUGGY PRO",style:"rally",body:"#3f6212",accent:"#84cc16",stripe:"#facc15",price:2150,unlocked:false},
+  {name_ru:"ЛОТУС ЭВИЙЯ",name_en:"LOTUS EVIJA",style:"hyper",body:"#14532d",accent:"#22c55e",stripe:"#fde047",price:2200,unlocked:false},
+  {name_ru:"БУМЕР М4 GT3",name_en:"BIMMER M4 GT3",style:"sport",body:"#1e3a8a",accent:"#3b82f6",stripe:"#ef4444",price:2250,unlocked:false},
+  {name_ru:"ДЭМОН 170 V8",name_en:"DEMON 170 V8",style:"muscle",body:"#450a0a",accent:"#dc2626",stripe:"#facc15",price:2300,unlocked:false},
+  {name_ru:"АБУ-ДАБИ ЧЕМПИОН",name_en:"ABU DHABI CHAMP",style:"formula",body:"#090d16",accent:"#334155",stripe:"#facc15",price:2350,unlocked:false},
+  {name_ru:"АЛЬПИН A110 R",name_en:"ALPINE A110 R",style:"rally",body:"#0369a1",accent:"#38bdf8",stripe:"#f43f5e",price:2400,unlocked:false},
+  {name_ru:"БУГАТТИ БОЛИД",name_en:"BUGATTI BOLIDE",style:"hyper",body:"#111827",accent:"#1e293b",stripe:"#38bdf8",price:2450,unlocked:false},
+  {name_ru:"ЗОНДА РЕВОЛЮШН",name_en:"ZONDA REVOLUCION",style:"hyper",body:"#090d16",accent:"#facc15",stripe:"#ffffff",price:2500,unlocked:false}
+];
+
+let playerX = 240, playerY = 605, vx = 0, carAngle = 0, speedMult = 1, braking = false;
+let baseSpeed = 6.5, score = 0, bestScore = 0, nextCoinMilestone = 50, nitro = 100, gameOver = false, lineOffset = 0, shakeTimer = 0;
+let enemies = [], particles = [], skidMarks = [], floatingTexts = [], speedLines = [];
+let scenery = [{x:34,y:110,kind:"pine"},{x:446,y:290,kind:"bush"},{x:32,y:510,kind:"bush"},{x:445,y:680,kind:"pine"}];
+let audioCtx = null;
+function playSound(kind) {
+  if (!soundOn) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const map = {
+      click: new Array({f:420, d:0.045, v:0.12}),
+      bonus: new Array({f:523, d:0.06, v:0.16}, {f:659, d:0.09, v:0.16}),
+      coin: new Array({f:587, d:0.06, v:0.18}, {f:880, d:0.12, v:0.18}),
+      crash: new Array({f:135, d:0.09, v:0.25}, {f:92, d:0.16, v:0.25})
+    };
+    let t = audioCtx.currentTime;
+    for (const item of (map[kind] || [])) {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = "triangle"; o.frequency.setValueAtTime(item.f, t);
+      g.gain.setValueAtTime(item.v, t); g.gain.exponentialRampToValueAtTime(0.001, t + item.d);
+      o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + item.d);
+      t += item.d * 0.8;
+    }
+  } catch (e) {}
+}
+
+function startGame() {
+  state = "game"; playerX = 240; vx = 0; carAngle = 0; speedMult = 1; baseSpeed = 6.5;
+  score = 0; nextCoinMilestone = 50; nitro = 100; gameOver = false;
+  enemies = []; particles = []; skidMarks = []; floatingTexts = []; speedLines = [];
+}
+
+const keys = new Set();
+window.addEventListener("keydown", e => {
+  keys.add(e.code);
+  if (state === "game" && gameOver && (e.code === "Enter" || e.code === "KeyR")) startGame();
+});
+window.addEventListener("keyup", e => keys.delete(e.code));
+
+const pointers = new Map();
+function toCanvasPos(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (clientX - r.left) * (W / r.width), y: (clientY - r.top) * (H / r.height) };
+}
+
+function getHoveredBtn(mx, my) {
+  if (state === "menu") {
+    if (mx >= 140 && mx <= 340 && my >= 410 && my <= 462) return "menu_skins";
+    if (mx >= 100 && mx <= 380 && my >= 480 && my <= 558) return "menu_play";
+    if (mx >= 155 && mx <= 325 && my >= 578 && my <= 622) return "menu_settings";
+  } else if (state === "settings") {
+    if (mx >= 90 && mx <= 230 && my >= 275 && my <= 330) return "lang_ru";
+    if (mx >= 250 && mx <= 390 && my >= 275 && my <= 330) return "lang_en";
+    if (mx >= 125 && mx <= 355 && my >= 415 && my <= 470) return "toggle_sound";
+    if (mx >= 140 && mx <= 340 && my >= 530 && my <= 585) return "settings_back";
+  } else if (state === "skins") {
+    const startIdx = skinPage * 5;
+    for (let r = 0; r < 5; r++) {
+      const idx = startIdx + r;
+      if (idx >= SKINS.length) break;
+      const top = 120 + r * 92;
+      if (mx >= 30 && mx <= W - 30 && my >= top && my <= top + 80) return "skin_btn_" + idx;
+    }
+    if (mx >= 60 && mx <= 130 && my >= 590 && my <= 638) return "page_prev";
+    if (mx >= 350 && mx <= 420 && my >= 590 && my <= 638) return "page_next";
+    if (mx >= 140 && mx <= 340 && my >= 658 && my <= 715) return "skins_back";
+  } else if (state === "game" && gameOver) {
+    if (mx >= 90 && mx <= 390 && my >= 422 && my <= 475) return "over_restart";
+    if (mx >= 90 && mx <= 390 && my >= 490 && my <= 540) return "over_menu";
+  }
+  return null;
+}
+
+canvas.addEventListener("pointerdown", e => {
+  const pos = toCanvasPos(e.clientX, e.clientY);
+  pointers.set(e.pointerId, pos);
+  if (state !== "game" || gameOver) pressedBtn = getHoveredBtn(pos.x, pos.y);
+});
+canvas.addEventListener("pointermove", e => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, toCanvasPos(e.clientX, e.clientY));
+});
+function handlePointerEnd(e) {
+  const pos = toCanvasPos(e.clientX, e.clientY);
+  pointers.delete(e.pointerId);
+  const target = getHoveredBtn(pos.x, pos.y), active = pressedBtn;
+  pressedBtn = null;
+  if (!active || active !== target) return;
+  const totalPages = Math.ceil(SKINS.length / 5);
+  if (active === "menu_skins") { skinPage = Math.floor(selectedSkin / 5); state = "skins"; playSound("click"); }
+  else if (active === "menu_play") { playSound("click"); startGame(); }
+  else if (active === "menu_settings") { state = "settings"; playSound("click"); }
+  else if (active === "lang_ru") { lang = "ru"; playSound("click"); }
+  else if (active === "lang_en") { lang = "en"; playSound("click"); }
+  else if (active === "toggle_sound") { soundOn = !soundOn; playSound("click"); }
+  else if (active === "settings_back") { state = "menu"; playSound("click"); }
+  else if (active.startsWith("skin_btn_")) {
+    const parts = active.split("_");
+    const idx = parseInt(parts.pop(), 10), skin = SKINS[idx];
+    if (skin.unlocked) { selectedSkin = idx; playSound("click"); }
+    else if (coins >= skin.price) { coins -= skin.price; skin.unlocked = true; selectedSkin = idx; playSound("coin"); }
+  }
+  else if (active === "page_prev") { skinPage = (skinPage - 1 + totalPages) % totalPages; playSound("click"); }
+  else if (active === "page_next") { skinPage = (skinPage + 1) % totalPages; playSound("click"); }
+  else if (active === "skins_back") { state = "menu"; playSound("click"); }
+  else if (active === "over_restart") { playSound("click"); startGame(); }
+  else if (active === "over_menu") { state = "menu"; playSound("click"); }
+}
+canvas.addEventListener("pointerup", handlePointerEnd);
+canvas.addEventListener("pointercancel", handlePointerEnd);
+function drawRoundBox(x1, y1, x2, y2, r, fill, outline, lw = 1.5) {
+  const w = x2 - x1, h = y2 - y1;
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.roundRect(x1, y1, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (outline) { ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.stroke(); }
+}
+
+function drawCloverCoin(cx, cy, r = 13) {
+  ctx.beginPath(); ctx.ellipse(cx - 1.5, cy + 1.5, r, r, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#d97706"; ctx.fill(); ctx.strokeStyle = "#92400e"; ctx.lineWidth = 1; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = "#facc15"; ctx.fill(); ctx.strokeStyle = "#eab308"; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, r * 0.72, 0, Math.PI * 2);
+  ctx.fillStyle = "#f59e0b"; ctx.fill(); ctx.strokeStyle = "#d97706"; ctx.stroke();
+  const lr = r * 0.25, off = r * 0.27;
+  ctx.fillStyle = "#fde047";
+  for (const d of [{dx:0,dy:-off},{dx:0,dy:off},{dx:-off,dy:0},{dx:off,dy:0}]) {
+    ctx.beginPath(); ctx.arc(cx + d.dx, cy + d.dy, lr, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = "#d97706"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(cx - off * 1.1, cy); ctx.lineTo(cx + off * 1.1, cy);
+  ctx.moveTo(cx, cy - off * 1.1); ctx.lineTo(cx, cy + off * 1.1); ctx.stroke();
+}
+
+function drawPoly(cx, cy, coords, angleDeg, scale, fill, outline = null, lw = 1.4) {
+  const rad = angleDeg * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad);
+  ctx.beginPath();
+  for (let i = 0; i < coords.length; i += 2) {
+    const sx = coords[i] * scale, sy = coords[i + 1] * scale;
+    const rx = cx + sx * c - sy * s, ry = cy + sx * s + sy * c;
+    if (i === 0) ctx.moveTo(rx, ry); else ctx.lineTo(rx, ry);
+  }
+  ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (outline) { ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.stroke(); }
+}
+
+function drawTrophyCup(cx, cy, s = 1) {
+  ctx.strokeStyle = "#fde047"; ctx.lineWidth = Math.max(1.2, 2 * s);
+  for (let a = -150; a < 180; a += 30) {
+    const rad = a * Math.PI / 180;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(rad) * 16 * s, cy - 3 * s + Math.sin(rad) * 16 * s);
+    ctx.lineTo(cx + Math.cos(rad) * 21 * s, cy - 3 * s + Math.sin(rad) * 21 * s);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "#eab308"; ctx.lineWidth = Math.max(1.8, 2.4 * s);
+  ctx.beginPath(); ctx.ellipse(cx - 9.5 * s, cy - 4.5 * s, 4.5 * s, 5.5 * s, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(cx + 9.5 * s, cy - 4.5 * s, 4.5 * s, 5.5 * s, 0, 0, Math.PI * 2); ctx.stroke();
+  drawPoly(cx, cy, new Array(-3, 4, 3, 4, 5, 11, -5, 11), 0, s, "#eab308", "#090d16");
+  drawRoundBox(cx - 7 * s, cy + 10 * s, cx + 7 * s, cy + 15 * s, 1, "#ca8a04", "#090d16", 1);
+  drawRoundBox(cx - 10 * s, cy + 14 * s, cx + 10 * s, cy + 17 * s, 1, "#facc15", "#090d16", 1);
+  drawPoly(cx, cy, new Array(-9, -11, 9, -11, 7, 2, 0, 6, -7, 2), 0, s, "#facc15", "#090d16");
+  drawRoundBox(cx - 10 * s, cy - 14 * s, cx + 10 * s, cy - 11 * s, 1, "#eab308", "#090d16", 1);
+}
+
+function drawText(txt, x, y, size, color, align = "center") {
+  ctx.font = `bold ${size}px Arial, sans-serif`;
+  ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = "middle";
+  ctx.fillText(txt, x, y);
+}
+
+function draw3DButton(id, x1, y1, x2, y2, text, size, topCol, sideCol, txtCol, brdCol, r = 14, depth = 5, coinIcon = false) {
+  const down = pressedBtn === id, off = down ? depth : 0;
+  drawRoundBox(x1, y1 + depth, x2, y2 + depth, r, sideCol, brdCol, 1.2);
+  drawRoundBox(x1, y1 + off, x2, y2 + off, r, topCol, brdCol, 1.8);
+  const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2 + off;
+  if (coinIcon) { drawCloverCoin(x1 + 20, cy, 9); drawText(text, cx + 11, cy, size, txtCol); }
+  else drawText(text, cx, cy, size, txtCol);
+}
+
+function drawWheels(x, y, angleDeg, scale, frontAngle, positions, wh = 4.2, hh = 9.2) {
+  const rad = angleDeg * Math.PI / 180;
+  for (const w of positions) {
+    const wa = w.f ? frontAngle : angleDeg;
+    const cxw = x + (w.x * Math.cos(rad) - w.y * Math.sin(rad)) * scale;
+    const cyw = y + (w.x * Math.sin(rad) + w.y * Math.cos(rad)) * scale;
+    drawPoly(cxw, cyw, new Array(-wh, -hh, wh, -hh, wh, hh, -wh, hh), wa, scale, "#090a0f", "#475569", 1);
+  }
+}
+function drawCar(x, y, body, isPlayer = false, angle = 0, stripe = "#f8fafc", accent = null, scale = 1, isBraking = false, style = "sport") {
+  if (!accent) accent = body;
+  const fa = isPlayer ? angle * 1.35 : angle;
+  const tail = isBraking ? "#ff1e1e" : "#991b1b";
+  if (isPlayer) {
+    if (style === "formula") {
+      drawPoly(x + 4, y + 6, new Array(-22,-38, 22,-38, 24,42, -24,42), angle, scale, "#12141a");
+      drawWheels(x, y, angle, scale, fa, new Array({x:-21,y:-22,f:true},{x:21,y:-22,f:true},{x:-22,y:23,f:false},{x:22,y:23,f:false}), 5.2, 10.5);
+      drawPoly(x, y, new Array(-23,-44, 23,-44, 21,-37, -21,-37), angle, scale, "#090d16", stripe, 1);
+      drawPoly(x, y, new Array(-4,-42, 4,-42, 7,-14, 16,-8, 15,22, 8,36, -8,36, -15,22, -16,-8, -7,-14), angle, scale, body, "#090d16", 1.8);
+      drawPoly(x, y, new Array(-14,-5, -8,-5, -8,19, -13,19), angle, scale, accent);
+      drawPoly(x, y, new Array(8,-5, 14,-5, 13,19, 8,19), angle, scale, accent);
+      drawPoly(x, y, new Array(-2,-41, 2,-41, 2,34, -2,34), angle, scale, stripe);
+      drawPoly(x, y, new Array(-5,-8, 5,-8, 5,7, -5,7), angle, scale, "#090d16");
+      drawPoly(x, y, new Array(-3.5,-3, 3.5,-3, 3.5,4, -3.5,4), angle, scale, stripe, "#090d16", 1);
+      drawPoly(x, y, new Array(-21,35, 21,35, 21,43, -21,43), angle, scale, "#090d16", accent, 1);
+      drawPoly(x, y, new Array(-3,41, 3,41, 3,44, -3,44), angle, scale, tail);
+    } else if (style === "muscle") {
+      drawPoly(x + 4, y + 6, new Array(-22,-37, 22,-37, 24,42, -24,42), angle, scale, "#12141a");
+      drawWheels(x, y, angle, scale, fa, new Array({x:-21,y:-23,f:true},{x:21,y:-23,f:true},{x:-22,y:23,f:false},{x:22,y:23,f:false}), 4.5, 9.5);
+      drawPoly(x, y, new Array(-19,-43, 19,-43, 22,-26, 21,28, 19,42, -19,42, -21,28, -22,-26), angle, scale, body, "#090d16", 1.8);
+      drawPoly(x, y, new Array(-6,-42, 6,-42, 6,41, -6,41), angle, scale, stripe);
+      drawPoly(x, y, new Array(-5,-34, 5,-34, 5,-21, -5,-21), angle, scale, "#cbd5e1", "#090d16", 1);
+      drawPoly(x, y, new Array(-15,-17, 15,-17, 15,25, -15,25), angle, scale, "#0b1120", "#334155", 1);
+      drawPoly(x, y, new Array(-13,-4, 13,-4, 13,13, -13,13), angle, scale, body);
+      drawPoly(x, y, new Array(-6,-4, 6,-4, 6,13, -6,13), angle, scale, stripe);
+      drawPoly(x, y, new Array(-17,-42, -9,-42, -9,-39, -17,-39), angle, scale, "#fef9c3");
+      drawPoly(x, y, new Array(9,-42, 17,-42, 17,-39, 9,-39), angle, scale, "#fef9c3");
+      drawPoly(x, y, new Array(-18,40, 18,40, 18,43, -18,43), angle, scale, tail);
+    } else if (style === "hyper") {
+      drawPoly(x + 4, y + 6, new Array(-22,-37, 22,-37, 24,42, -24,42), angle, scale, "#12141a");
+      drawWheels(x, y, angle, scale, fa, new Array({x:-21,y:-23,f:true},{x:21,y:-23,f:true},{x:-22,y:23,f:false},{x:22,y:23,f:false}));
+      drawPoly(x, y, new Array(0,-46, 14,-38, 22,-18, 18,-4, 23,14, 20,39, 0,42, -20,39, -23,14, -18,-4, -22,-18, -14,-38), angle, scale, body, "#090d16", 1.8);
+      drawPoly(x, y, new Array(-21,-16, -14,-22, -14,34, -19,36), angle, scale, accent);
+      drawPoly(x, y, new Array(14,-22, 21,-16, 19,36, 14,34), angle, scale, accent);
+      drawPoly(x, y, new Array(0,-28, 12,-14, 10,8, 0,14, -10,8, -12,-14), angle, scale, "#090d16", stripe, 1);
+      drawPoly(x, y, new Array(-7,17, 7,17, 9,33, -9,33), angle, scale, "#0f172a", stripe, 1);
+      drawPoly(x, y, new Array(-17,39, 17,39, 15,42, -15,42), angle, scale, tail);
+    } else if (style === "rally") {
+      drawPoly(x + 4, y + 6, new Array(-21,-36, 21,-36, 23,41, -23,41), angle, scale, "#12141a");
+      drawWheels(x, y, angle, scale, fa, new Array({x:-21,y:-23,f:true},{x:21,y:-23,f:true},{x:-21,y:23,f:false},{x:21,y:23,f:false}));
+      drawPoly(x, y, new Array(-17,-41, 17,-41, 21,-27, 21,29, 18,40, -18,40, -21,29, -21,-27), angle, scale, body, "#090d16", 1.8);
+      drawPoly(x, y, new Array(-18,-25, 18,-10, 18,12, -18,-3), angle, scale, stripe);
+      drawPoly(x, y, new Array(-14,-18, 14,-18, 14,24, -14,24), angle, scale, "#0b1120", "#334155", 1);
+      drawPoly(x, y, new Array(-12,-5, 12,-5, 12,12, -12,12), angle, scale, accent);
+      for (const lx of new Array(-12, -4, 4, 12)) drawPoly(x, y, new Array(lx-2.5,-43, lx+2.5,-43, lx+2.5,-39, lx-2.5,-39), angle, scale, "#fef08a", "#090d16", 1);
+      drawPoly(x, y, new Array(-22,33, 22,33, 22,41, -22,41), angle, scale, stripe, "#090d16", 1);
+      drawPoly(x, y, new Array(-16,40, 16,40, 16,42, -16,42), angle, scale, tail);
+    } else {
+      drawPoly(x + 4, y + 6, new Array(-21,-36, 21,-36, 23,41, -23,41), angle, scale, "#12141a");
+      drawWheels(x, y, angle, scale, fa, new Array({x:-21,y:-23,f:true},{x:21,y:-23,f:true},{x:-21,y:23,f:false},{x:21,y:23,f:false}));
+      drawPoly(x, y, new Array(-16,-41, -8,-44, 8,-44, 16,-41, 21,-29, 21,31, 17,41, -17,41, -21,31, -21,-29), angle, scale, body, "#090d16", 1.8);
+      drawPoly(x, y, new Array(-12,-37, 12,-37, 14,-19, -14,-19), angle, scale, accent);
+      drawPoly(x, y, new Array(-4.2,-43, -1.4,-43, -1.4,40, -4.2,40), angle, scale, stripe);
+      drawPoly(x, y, new Array(1.4,-43, 4.2,-43, 4.2,40, 1.4,40), angle, scale, stripe);
+      drawPoly(x, y, new Array(-14,-20, 14,-20, 13,24, -13,24), angle, scale, "#0b1120", "#334155", 1);
+      drawPoly(x, y, new Array(-11,-5, 11,-5, 10,11, -10,11), angle, scale, body);
+      drawPoly(x, y, new Array(-22,34, 22,34, 20,40, -20,40), angle, scale, "#090d16", "#64748b", 1);
+      drawPoly(x, y, new Array(-16,-40, -9,-42, -9,-37, -16,-35), angle, scale, "#fef9c3");
+      drawPoly(x, y, new Array(9,-42, 16,-40, 16,-35, 9,-37), angle, scale, "#fef9c3");
+      drawPoly(x, y, new Array(-16,40, 16,40, 16,42, -16,42), angle, scale, tail);
+    }
+  } else {
+    drawPoly(x + 4, y + 6, new Array(-21,-36, 21,-36, 23,41, -23,41), angle, scale, "#12141a");
+    drawWheels(x, y, angle, scale, angle, new Array({x:-21,y:-23,f:false},{x:21,y:-23,f:false},{x:-21,y:23,f:false},{x:21,y:23,f:false}));
+    drawPoly(x, y, new Array(-16,-40, 16,-40, 20,-26, 20,26, 16,40, 8,43, -8,43, -16,40, -20,26, -20,-26), angle, scale, body, "#090d16", 1.8);
+    drawPoly(x, y, new Array(-14,-22, 14,-22, 15,20, -15,20), angle, scale, "#0b1120", "#334155", 1);
+    drawPoly(x, y, new Array(-11,-11, 11,-11, 11,5, -11,5), angle, scale, accent);
+    drawPoly(x, y, new Array(-16,36, -8,39, -8,42, -16,39), angle, scale, "#fef08a");
+    drawPoly(x, y, new Array(8,39, 16,36, 16,39, 8,42), angle, scale, "#fef08a");
+  }
+}
+function drawRoad(curSpd) {
+  ctx.fillStyle = "#1b3326"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#333740"; ctx.fillRect(ROAD_L - 18, 0, ROAD_R - ROAD_L + 36, H);
+  for (const item of scenery) {
+    item.y += curSpd;
+    if (item.y > H + 50) {
+      item.y = -50;
+      item.x = Math.random() < 0.5 ? 24 + Math.random() * 18 : 438 + Math.random() * 18;
+      item.kind = Math.random() < 0.5 ? "pine" : "bush";
+    }
+    if (item.kind === "pine") {
+      drawPoly(item.x, item.y, new Array(0,-24, -20,12, 20,12), 0, 1, "#14532d", "#052e16", 1);
+      drawPoly(item.x, item.y, new Array(0,-30, -14,0, 14,0), 0, 1, "#166534");
+      drawPoly(item.x, item.y, new Array(0,-34, -8,-10, 8,-10), 0, 1, "#22c55e");
+    } else {
+      ctx.fillStyle = "#15803d"; ctx.beginPath(); ctx.arc(item.x - 6, item.y, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#166534"; ctx.beginPath(); ctx.arc(item.x + 6, item.y - 2, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#22c55e"; ctx.beginPath(); ctx.arc(item.x, item.y + 3, 8, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.fillStyle = "#232730"; ctx.fillRect(ROAD_L, 0, ROAD_R - ROAD_L, H);
+  ctx.fillStyle = "#1d2028";
+  for (const lx of LANES) { ctx.fillRect(lx - 22, 0, 12, H); ctx.fillRect(lx + 10, 0, 12, H); }
+  ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(ROAD_L + 4, 0); ctx.lineTo(ROAD_L + 4, H);
+  ctx.moveTo(ROAD_R - 4, 0); ctx.lineTo(ROAD_R - 4, H); ctx.stroke();
+
+  for (let cy = -80 + lineOffset; cy < H; cy += 80) {
+    ctx.fillStyle = "#dc2626"; ctx.fillRect(ROAD_L - 7, cy, 7, 40); ctx.fillRect(ROAD_R, cy, 7, 40);
+    ctx.fillStyle = "#e2e8f0"; ctx.fillRect(ROAD_L - 7, cy + 40, 7, 40); ctx.fillRect(ROAD_R, cy + 40, 7, 40);
+  }
+  ctx.fillStyle = "#94a3b8";
+  for (const ld of new Array(187, 293)) {
+    for (let y = -80 + lineOffset; y < H; y += 80) ctx.fillRect(ld - 2, y, 4, 36);
+  }
+}
+
+function addParticles(x, y, colors, count = 15, sm = 1) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2, s = (1.5 + Math.random() * 4.5) * sm;
+    particles.push({
+      x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+      life: 15 + Math.floor(Math.random() * 15), maxLife: 30,
+      size: 3 + Math.random() * 4, color: colors[Math.floor(Math.random() * colors.length)]
+    });
+  }
+}
+
+function spawnEnemy() {
+  const blocked = new Set(enemies.filter(e => e.y < 230).map(e => e.lane));
+  if (blocked.size >= 2) return;
+  const free = LANES.filter(l => !blocked.has(l));
+  if (!free.length) return;
+  const lane = free[Math.floor(Math.random() * free.length)];
+  const pals = new Array(
+    {c:"#dc2626",a:"#f87171"},{c:"#d97706",a:"#fbbf24"},{c:"#7c3aed",a:"#a78bfa"},
+    {c:"#059669",a:"#34d399"},{c:"#db2777",a:"#f472b6"}
+  );
+  const p = pals[Math.floor(Math.random() * pals.length)];
+  enemies.push({ lane, x: lane, y: -60, speedOffset: -0.5 + Math.random() * 2.5, color: p.c, accent: p.a, nearMissDone: false });
+}
+function loop() {
+  const t = TEXTS[lang];
+  if (state === "menu") {
+    lineOffset = (lineOffset + 4) % 80;
+    drawRoad(4);
+    const sk = SKINS[selectedSkin];
+    drawCar(240, 285, sk.body, true, 0, sk.stripe, sk.accent, 1.55, false, sk.style);
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, W, 62);
+    drawCloverCoin(32, 31, 14); drawText(String(coins), 54, 31, 20, "#facc15", "left");
+    drawTrophyCup(W - 115, 31, 1.05); drawText(String(bestScore), W - 24, 31, 19, "#fde047", "right");
+    drawText(t.title, W / 2, 128, 36, "#38bdf8");
+    drawCloverCoin(152, 163, 10); drawText(t.rate, 170, 163, 14, "#cbd5e1", "left");
+    draw3DButton("menu_skins", 140, 410, 340, 462, t.skins, 20, "#1e293b", "#090d16", "#facc15", "#facc15", 14, 5);
+    draw3DButton("menu_play", 100, 480, 380, 558, t.play, 28, "#22c55e", "#15803d", "#052e16", "#86efac", 18, 7);
+    draw3DButton("menu_settings", 155, 578, 325, 622, t.settings, 15, "#1e293b", "#090d16", "#cbd5e1", "#64748b", 12, 4);
+    drawText(t.controls, W / 2, 665, 13, "#94a3b8");
+  } else if (state === "settings") {
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, W, H);
+    drawText(t.set_title, W / 2, 95, 30, "#38bdf8");
+    drawRoundBox(45, 180, W - 45, 505, 18, "#162032", "#334155", 2);
+    drawText(t.lang_label, W / 2, 235, 18, "#ffffff");
+    const ru = lang === "ru", en = lang === "en";
+    draw3DButton("lang_ru", 90, 275, 230, 330, "РУССКИЙ", 17, ru?"#22c55e":"#1e293b", ru?"#15803d":"#090d16", ru?"#052e16":"#94a3b8", ru?"#86efac":"#475569", 12, 5);
+    draw3DButton("lang_en", 250, 275, 390, 330, "ENGLISH", 17, en?"#22c55e":"#1e293b", en?"#15803d":"#090d16", en?"#052e16":"#94a3b8", en?"#86efac":"#475569", 12, 5);
+    drawText(t.sound_label, W / 2, 380, 18, "#ffffff");
+    draw3DButton("toggle_sound", 125, 415, 355, 470, soundOn ? t.snd_on : t.snd_off, 17, soundOn?"#0ea5e9":"#334155", soundOn?"#0369a1":"#1e293b", soundOn?"#ffffff":"#94a3b8", soundOn?"#7dd3fc":"#475569", 12, 5);
+    draw3DButton("settings_back", 140, 530, 340, 585, t.back, 17, "#1e293b", "#090d16", "#ffffff", "#94a3b8", 14, 5);
+  } else if (state === "skins") {
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, W, H);
+    drawCloverCoin(185, 32, 14); drawText(String(coins), 207, 32, 22, "#facc15", "left");
+    drawText(t.shop_title, W / 2, 68, 24, "#ffffff");
+    drawText(t.shop_cols, W / 2, 98, 12, "#94a3b8");
+    const totalPages = Math.ceil(SKINS.length / 5), startIdx = skinPage * 5;
+    for (let r = 0; r < 5; r++) {
+      const idx = startIdx + r;
+      if (idx >= SKINS.length) break;
+      const sk = SKINS[idx], top = 120 + r * 92, bot = top + 80, mid = (top + bot) / 2, sel = idx === selectedSkin;
+      drawRoundBox(30, top, W - 30, bot, 12, sel ? "#1e293b" : "#162032", sel ? "#38bdf8" : "#334155", 2);
+      ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(105, top + 6); ctx.lineTo(105, bot - 6); ctx.moveTo(305, top + 6); ctx.lineTo(305, bot - 6); ctx.stroke();
+      drawCar(68, mid, sk.body, true, 0, sk.stripe, sk.accent, 0.76, false, sk.style);
+      drawText(lang === "ru" ? sk.name_ru : sk.name_en, 116, mid, 14, "#ffffff", "left");
+      let tc, sc, fc, bt, coinIc = false;
+      if (sel) { tc="#38bdf8"; sc="#0284c7"; fc="#0f172a"; bt=t.selected; }
+      else if (sk.unlocked) { tc="#0ea5e9"; sc="#0369a1"; fc="#ffffff"; bt=t.select; }
+      else if (coins >= sk.price) { tc="#22c55e"; sc="#15803d"; fc="#052e16"; bt=String(sk.price); coinIc=true; }
+      else { tc="#334155"; sc="#1e293b"; fc="#ef4444"; bt=String(sk.price); coinIc=true; }
+      draw3DButton("skin_btn_" + idx, 318, mid - 20, W - 42, mid + 16, bt, 14, tc, sc, fc, null, 10, 4, coinIc);
+    }
+    draw3DButton("page_prev", 60, 590, 130, 636, "<", 22, "#1e293b", "#090d16", "#38bdf8", "#38bdf8", 12, 5);
+    drawText(`${t.page} ${skinPage + 1} / ${totalPages}`, W / 2, 615, 16, "#cbd5e1");
+    draw3DButton("page_next", 350, 590, 420, 636, ">", 22, "#1e293b", "#090d16", "#38bdf8", "#38bdf8", 12, 5);
+    draw3DButton("skins_back", 140, 658, 340, 712, t.back, 17, "#1e293b", "#090d16", "#ffffff", "#94a3b8", 14, 5);
+  } else {
+    const pts = Array.from(pointers.values());
+    const tLeft = pts.some(p => p.x >= 10 && p.x <= 120 && p.y >= 655 && p.y <= 755);
+    const tRight = pts.some(p => p.x >= 122 && p.x <= 232 && p.y >= 655 && p.y <= 755);
+    const tNitro = pts.some(p => p.x >= 320 && p.x <= 475 && p.y >= 655 && p.y <= 755);
+
+    const moveLeft = tLeft || keys.has("ArrowLeft") || keys.has("KeyA");
+    const moveRight = tRight || keys.has("ArrowRight") || keys.has("KeyD");
+    const gasUp = keys.has("ArrowUp") || keys.has("KeyW");
+    const brakeDown = keys.has("ArrowDown") || keys.has("KeyS");
+    const useNitro = tNitro || keys.has("Space");
+
+    let curSpd = 0;
+    if (!gameOver) {
+      braking = brakeDown;
+      if (gasUp) speedMult = Math.min(1.25, speedMult + 0.03);
+      else if (brakeDown) speedMult = Math.max(0.55, speedMult - 0.05);
+      else speedMult += (1 - speedMult) * 0.05;
+
+      const nCols = new Array("#38bdf8", "#0ea5e9", "#ffffff");
+      if (useNitro && nitro > 1) {
+        nitro = Math.max(0, nitro - 0.75);
+        curSpd = baseSpeed * speedMult * 1.6;
+        particles.push({ x: playerX + (Math.random() - 0.5) * 10, y: playerY + 42, vx: (Math.random() - 0.5) * 1.4, vy: 4.5 + Math.random() * 4, life: 12, maxLife: 12, size: 4 + Math.random() * 3, color: nCols[Math.floor(Math.random()*3)] });
+        if (Math.random() < 0.55) speedLines.push({ x: Math.random() < 0.5 ? 8 + Math.random() * 60 : 412 + Math.random() * 60, y: -30, len: 40 + Math.random() * 40 });
+      } else {
+        nitro = Math.min(100, nitro + 0.3);
+        curSpd = baseSpeed * speedMult;
+      }
+
+      if (moveLeft) vx -= 1.15;
+      if (moveRight) vx += 1.15;
+      vx = Math.max(-8.5, Math.min(8.5, vx * 0.85));
+      playerX += vx;
+      carAngle += (vx * 2.4 - carAngle) * 0.25;
+
+      if (Math.abs(vx) > 3.2 || braking) {
+        skidMarks.push({ x: playerX - 16, y: playerY + 24, life: 28 }, { x: playerX + 16, y: playerY + 24, life: 28 });
+      }
+      if (playerX < ROAD_L + 24) { playerX = ROAD_L + 24; vx = Math.abs(vx) * 0.45; }
+      else if (playerX > ROAD_R - 24) { playerX = ROAD_R - 24; vx = -Math.abs(vx) * 0.45; }
+
+      lineOffset = (lineOffset + curSpd) % 80;
+      baseSpeed = Math.min(15.5, baseSpeed + 0.002);
+      if (Math.random() < 0.04) spawnEnemy();
+
+      const expCols = new Array("#ef4444", "#f97316", "#facc15", "#ffffff");
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        e.y += curSpd + e.speedOffset;
+        const dx = Math.abs(playerX - e.x), dy = Math.abs(playerY - e.y);
+        if (dx < 34 && dy < 72) {
+          gameOver = true; shakeTimer = 18; playSound("crash");
+          addParticles((playerX + e.x) / 2, (playerY + e.y) / 2, expCols, 38, 1.5);
+          if (score > bestScore) bestScore = score;
+        } else if (!e.nearMissDone && dy < 68 && dx >= 34 && dx < 58) {
+          e.nearMissDone = true; score += 25; nitro = Math.min(100, nitro + 15); playSound("bonus");
+          floatingTexts.push({ x: playerX, y: playerY - 50, text: t.near_miss, life: 35 });
+        }
+        if (e.y > H + 75) { enemies.splice(i, 1); score += 10; }
+      }
+      while (score >= nextCoinMilestone) {
+        coins += 10; nextCoinMilestone += 50; playSound("coin");
+        floatingTexts.push({ x: W / 2, y: 120, text: t.plus_coins, life: 45 });
+      }
+    }
+    for (let i = skidMarks.length - 1; i >= 0; i--) { skidMarks[i].y += curSpd; if (--skidMarks[i].life <= 0) skidMarks.splice(i, 1); }
+    for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx; p.y += p.vy; if (--p.life <= 0) particles.splice(i, 1); }
+    for (let i = floatingTexts.length - 1; i >= 0; i--) { floatingTexts[i].y -= 1.5; if (--floatingTexts[i].life <= 0) floatingTexts.splice(i, 1); }
+    for (let i = speedLines.length - 1; i >= 0; i--) { speedLines[i].y += baseSpeed * 2.5; if (speedLines[i].y > H) speedLines.splice(i, 1); }
+
+    ctx.save();
+    if (shakeTimer > 0) { ctx.translate((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16); shakeTimer--; }
+    drawRoad(curSpd);
+    ctx.fillStyle = "#111319";
+    for (const sm of skidMarks) { ctx.beginPath(); ctx.ellipse(sm.x, sm.y, 2, 3, 0, 0, Math.PI * 2); ctx.fill(); }
+    ctx.strokeStyle = "#64748b"; ctx.lineWidth = 2;
+    for (const sl of speedLines) { ctx.beginPath(); ctx.moveTo(sl.x, sl.y); ctx.lineTo(sl.x, sl.y + sl.len); ctx.stroke(); }
+    for (const e of enemies) drawCar(e.x, e.y, e.color, false, 0, "#f8fafc", e.accent);
+    const sk = SKINS[selectedSkin];
+    drawCar(playerX, playerY, sk.body, true, carAngle, sk.stripe, sk.accent, 1, braking, sk.style);
+    for (const p of particles) { ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (p.life / p.maxLife), 0, Math.PI * 2); ctx.fill(); }
+    for (const ft of floatingTexts) drawText(ft.text, ft.x, ft.y, 16, "#fde047");
+    ctx.restore();
+
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, W, 55);
+    drawText(`${t.score}: ${score}`, 14, 20, 16, "#ffffff", "left");
+    drawText(`${Math.floor(curSpd * 18)} ${t.kmh}`, 14, 40, 13, "#38bdf8", "left");
+    drawCloverCoin(155, 27, 13); drawText(String(coins), 175, 27, 19, "#facc15", "left");
+    drawText(t.nitro, 325, 15, 12, "#38bdf8", "left");
+    drawRoundBox(325, 26, 465, 40, 2, "#1e293b", "#38bdf8", 1);
+    ctx.fillStyle = "#38bdf8"; ctx.fillRect(327, 28, 136 * (nitro / 100), 10);
+
+    if (!gameOver) {
+      drawRoundBox(14, 668, 114, 744, 16, moveLeft ? "#0284c7" : "#0f172a", "#38bdf8", 2);
+      drawText("<", 64, 706, 28, moveLeft ? "#ffffff" : "#38bdf8");
+      drawRoundBox(126, 668, 226, 744, 16, moveRight ? "#0284c7" : "#0f172a", "#38bdf8", 2);
+      drawText(">", 176, 706, 28, moveRight ? "#ffffff" : "#38bdf8");
+      drawRoundBox(330, 668, 466, 744, 16, useNitro ? "#0ea5e9" : "#0f172a", "#facc15", 2);
+      drawText(t.nitro, 398, 706, 18, useNitro ? "#052e16" : "#facc15");
+    } else {
+      drawRoundBox(55, 255, W - 55, 575, 18, "#0f172a", "#ef4444", 3);
+      drawText(t.crash, W / 2, 298, 32, "#ef4444");
+      drawTrophyCup(145, 342, 0.95); drawText(`${t.score}: ${score}`, 172, 342, 19, "#ffffff", "left");
+      drawCloverCoin(145, 380, 12); drawText(String(coins), 172, 380, 19, "#facc15", "left");
+      draw3DButton("over_restart", 90, 422, 390, 472, t.restart, 19, "#22c55e", "#15803d", "#052e16", "#86efac", 14, 5);
+      draw3DButton("over_menu", 90, 490, 390, 540, t.to_menu, 18, "#1e293b", "#090d16", "#ffffff", "#94a3b8", 14, 5);
+    }
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
