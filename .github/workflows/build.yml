@@ -11,7 +11,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
       - name: Build Android App
         run: |
           mkdir -p www && cp index.html www/
@@ -23,7 +23,7 @@ jobs:
           from PIL import Image
           imgs = glob.glob("icon.*")
           if imgs:
-              im = Image.open(imgs).convert("RGBA")
+              im = Image.open(imgs[0]).convert("RGBA")
               for d in glob.glob("android/app/src/main/res/mipmap-*"):
                   for f in glob.glob(d + "/ic_launcher*.png"):
                       s = Image.open(f).size
