@@ -1,0 +1,38 @@
+name: Build Clean APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Build Android App
+        run: |
+          mkdir -p www && cp index.html www/
+          npm init -y && npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "Turbo Rage" "com.turboragemy.app" --web-dir www
+          npx cap add android
+          python3 -c '
+          import glob
+          from PIL import Image
+          imgs = glob.glob("icon.*")
+          if imgs:
+              im = Image.open(imgs).convert("RGBA")
+              for d in glob.glob("android/app/src/main/res/mipmap-*"):
+                  for f in glob.glob(d + "/ic_launcher*.png"):
+                      s = Image.open(f).size
+                      im.resize(s).save(f)
+          ' || true
+          sed -i '/<uses-permission/d' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:exported="true"/android:exported="true" android:screenOrientation="portrait"/' android/app/src/main/AndroidManifest.xml
+          cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TurboRage-Clean-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
